@@ -8,6 +8,7 @@ export AWS_PROFILE="${AWS_PROFILE:-claude-agent}" AWS_REGION=us-west-2 AWS_DEFAU
 NAME=data542-chat
 ROLE=data542-chat-lambda
 CONCURRENCY=4
+WEEK_LIMIT='$7.50'  # only for the alarm's description; the real setting is week_micros in config.py
 
 ACCOUNT=$(aws sts get-caller-identity --query Account --output text)
 REGISTRY="$ACCOUNT.dkr.ecr.$AWS_REGION.amazonaws.com"
@@ -80,6 +81,8 @@ alarm data542-chat-failures "A chat question failed. The reason is in the log gr
   --namespace "$NAME" --metric-name Failures --period 300 --threshold 0
 alarm data542-chat-daily-limit "The chat reached its daily spending limit and stopped until midnight Pacific time." \
   --namespace "$NAME" --metric-name DailyLimitReached --period 300 --threshold 0
+alarm data542-chat-busy-week "The chat spent $WEEK_LIMIT or more in seven days. It is still running. The monthly limit in the Claude Console stops it." \
+  --namespace "$NAME" --metric-name BusyWeek --period 300 --threshold 0
 alarm data542-chat-high-usage "The data542-chat Lambda ran for more than 20 minutes in an hour. Someone may be flooding the public URL." \
   --namespace AWS/Lambda --metric-name Duration --dimensions Name=FunctionName,Value="$NAME" --period 3600 --threshold 1200000
 

@@ -49,8 +49,9 @@ Chat page (data542.com)  ->  data542-chat Lambda  ->  Claude API
 
 | Limit | Starting value |
 | --- | --- |
-| Claude API spend | $15 a month, set on a Console workspace used only by the chat |
-| Daily spend | $1, tracked by the Lambda, which then stops taking questions until midnight Pacific time |
+| Claude API spend | Normally $15 a month, set on a Console workspace used only by the chat |
+| Daily spend | $5 (it launched at $1), tracked by the Lambda, which then stops taking questions until midnight Pacific time |
+| Busy week | An email when seven days add up to $7.50. The chat keeps running. |
 | Questions per visitor | 10 a day, by IP address, starting over at midnight in the visitor's time zone |
 | Question length | 500 characters |
 | Conversation length | 10 questions |
@@ -59,7 +60,7 @@ Chat page (data542.com)  ->  data542-chat Lambda  ->  Claude API
 | Time per question | 90 seconds |
 | Questions at once | 4, which leaves one of the MCP server's five slots free for other users |
 
-The $15 workspace limit is the backstop, because it holds even if the Lambda's own count is wrong. A setting on the Lambda turns the chat off right away.
+The workspace limit is the backstop, because it holds even if the Lambda's own count is wrong. A setting on the Lambda turns the chat off right away.
 
 People in one office can share an IP address, so 10 a day may need to go up.
 

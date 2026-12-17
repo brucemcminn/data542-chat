@@ -128,13 +128,23 @@ class Store:
         )["Attributes"]["micros"]
         return int(total) > self.settings.daily_micros - self.settings.reserve_micros
 
-    def first_alert(self, day: str) -> bool:
+    def busy_week(self, day: str) -> bool:
+        """True once the seven days ending on this one cost too much. Then False for a week, so one email goes out."""
+        last = date.fromisoformat(day)
+        days = [(last - timedelta(days=n)).isoformat() for n in range(7)]
+        items = [self.table.get_item(Key={"pk": f"spend#{d}", "sk": "-"}).get("Item", {}) for d in days]
+        if any("week_alerted" in i for i in items):
+            return False
+        return sum(int(i.get("micros", 0)) for i in items) >= self.settings.week_micros \
+            and self.first_alert(day, "week_alerted")
+
+    def first_alert(self, day: str, kind: str = "alerted") -> bool:
         """True only the first time it is called for a day, so one email goes out."""
         try:
             self.table.update_item(
                 Key={"pk": f"spend#{day}", "sk": "-"},
-                UpdateExpression="SET alerted = :yes",
-                ConditionExpression="attribute_not_exists(alerted)",
+                UpdateExpression=f"SET {kind} = :yes",
+                ConditionExpression=f"attribute_not_exists({kind})",
                 ExpressionAttributeValues={":yes": True},
             )
         except ClientError as exc:

@@ -49,7 +49,9 @@ class Settings:
     in_lambda: bool = False
 
     # Money, in millionths of a dollar.
-    daily_micros: int = 1_000_000
+    daily_micros: int = 5_000_000
+    # Seven days of spending that sends a warning email. It doesn't stop the chat.
+    week_micros: int = 7_500_000
     # Set aside when a question starts and corrected when it ends. It stays counted if
     # the Lambda dies partway, so a crash can't hide spending.
     reserve_micros: int = 100_000

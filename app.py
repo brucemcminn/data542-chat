@@ -227,6 +227,8 @@ class Chat:
             full = await asyncio.to_thread(self.store.settle, day, micros)
             if full and await asyncio.to_thread(self.store.first_alert, day):
                 count("DailyLimitReached")
+            if await asyncio.to_thread(self.store.busy_week, day):
+                count("BusyWeek")
         except Exception:
             count("Failures")
             log.exception("Could not record the cost of a question")

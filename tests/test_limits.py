@@ -96,6 +96,28 @@ def test_spending_starts_over_at_midnight_pacific(site, monkeypatch):
     s.ask()
 
 
+def test_one_email_for_a_busy_week(site, monkeypatch, capsys):
+    s = site(week_micros=3 * COST)
+    noon = datetime(2026, 12, 17, 20, tzinfo=timezone.utc)
+
+    def emails(day):
+        monkeypatch.setattr(store, "now", lambda: noon + timedelta(days=day))
+        s.ask()
+        return capsys.readouterr().out.count('"BusyWeek": 1')
+
+    # The week is busy on its third question, and the next email waits until that one is seven days old.
+    assert [emails(day) for day in (0, 1, 2, 2, 3, 8, 9)] == [0, 0, 1, 0, 0, 0, 1]
+
+
+def test_spending_older_than_a_week_does_not_count(site, monkeypatch, capsys):
+    s = site(week_micros=2 * COST)
+    noon = datetime(2026, 12, 17, 20, tzinfo=timezone.utc)
+    for day in (0, 7, 14):
+        monkeypatch.setattr(store, "now", lambda: noon + timedelta(days=day))
+        s.ask()
+    assert "BusyWeek" not in capsys.readouterr().out
+
+
 def test_money_is_set_aside_while_a_question_runs(site):
     s = site(daily_micros=250_000)
     s.store.reserve()

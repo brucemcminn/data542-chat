@@ -18,7 +18,7 @@ Most are in `config.py`.
 
 | Limit | Value |
 | --- | --- |
-| Daily spend | $1, starting over at midnight Pacific time |
+| Daily spend | $5, starting over at midnight Pacific time |
 | Questions per visitor | 10 a day, starting over at midnight in their time zone |
 | Question length | 500 characters |
 | Conversation length | 10 questions |
@@ -28,7 +28,9 @@ Most are in `config.py`.
 | Time per question | 90 seconds, with no new data calls after 60 |
 | Questions at once | 4, set in `deploy/deploy.sh` |
 
-Each question sets aside $0.10 when it starts, and the real cost replaces it at the end. The chat stops for the day when less than $0.10 is left. A $15 monthly limit on the Claude Console workspace backs this up.
+Each question sets aside $0.10 when it starts, and the real cost replaces it at the end. The chat stops for the day when less than $0.10 is left. A monthly limit on the Claude Console workspace, normally $15, backs this up.
+
+Seven days that add up to $7.50 send a warning email, at most once a week. The chat keeps running.
 
 IP addresses are never stored. The table holds a scrambled code made with a random value that changes daily. DynamoDB deletes both after the day ends, usually within a couple of days.
 
@@ -110,6 +112,7 @@ Each one emails the `data542-alerts` topic.
 | `data542-chat-errors` | The Lambda crashed or timed out. |
 | `data542-chat-failures` | A question failed because of Claude, the data server, or the table. |
 | `data542-chat-daily-limit` | The day's spending limit was reached. |
+| `data542-chat-busy-week` | The last seven days cost $7.50 or more. |
 | `data542-chat-high-usage` | The function ran for more than 20 minutes in an hour. |
 
 Logs are in the CloudWatch log group `/aws/lambda/data542-chat` for 30 days. They are not meant to hold questions or IP addresses.

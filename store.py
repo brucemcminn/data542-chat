@@ -6,8 +6,10 @@ which DynamoDB deletes it.
     pk                      sk      what it holds
     spend#2026-12-16        -       the day's spending in millionths of a dollar
     salt#2026-12-16         -       the random value used to scramble that day's IP addresses
-    visitor#2026-12-16#...  -       how many questions one visitor has asked
+    visits#2026-12-16#...   -       how many questions one visitor has asked
     conversation#...        001     one question, its SQL, its pictures, and its answer
+
+A visitor's day follows their own time zone. Everyone shares the spending, so its day is Pacific time.
 """
 
 from __future__ import annotations
@@ -17,12 +19,16 @@ import hmac
 import ipaddress
 import secrets
 from dataclasses import dataclass, field
-from datetime import datetime, time, timedelta, timezone
+from datetime import date, datetime, time, timedelta, timezone, tzinfo
+from zoneinfo import ZoneInfo
 
 from boto3.dynamodb.conditions import Key
 from botocore.exceptions import ClientError
 
 from config import Settings
+
+HOME = ZoneInfo("America/Los_Angeles")
+LAST_ZONE = timezone(timedelta(hours=-12))  # where each date ends last
 
 
 class VisitorLimit(Exception):
@@ -45,13 +51,25 @@ def now() -> datetime:
     return datetime.now(timezone.utc)
 
 
-def today() -> str:
-    return now().date().isoformat()
+def zone_for(name: object) -> ZoneInfo:
+    """The time zone a browser reported, or Pacific time if it isn't a real one."""
+    try:
+        return ZoneInfo(name) if isinstance(name, str) and name else HOME
+    except (KeyError, ValueError, OSError):
+        return HOME
 
 
-def next_reset() -> datetime:
-    """Daily limits start over at midnight UTC."""
-    return datetime.combine(now().date() + timedelta(days=1), time(), timezone.utc)
+def today(zone: tzinfo = HOME) -> str:
+    return now().astimezone(zone).date().isoformat()
+
+
+def day_end(day: str, zone: tzinfo) -> datetime:
+    return datetime.combine(date.fromisoformat(day) + timedelta(days=1), time(), zone)
+
+
+def next_reset(zone: tzinfo = HOME) -> datetime:
+    """Daily limits start over at midnight."""
+    return day_end(today(zone), zone)
 
 
 def _condition_failed(exc: ClientError) -> bool:
@@ -64,16 +82,16 @@ class Store:
         self.settings = settings
         self._salt: tuple[str, bytes] | None = None
 
-    def count_question(self, ip: str) -> int:
-        """Count one question for this visitor and return how many are left today."""
+    def count_question(self, ip: str, zone: tzinfo = HOME) -> int:
+        """Count one question for this visitor and return how many are left in their day."""
         limit = self.settings.visitor_questions
-        day = today()
+        day = today(zone)
         try:
             item = self.table.update_item(
-                Key={"pk": f"visitor#{day}#{self._scramble(ip, day)}", "sk": "-"},
+                Key={"pk": f"visits#{day}#{self._scramble(ip, day)}", "sk": "-"},
                 UpdateExpression="ADD questions :one SET expires_at = :expires",
                 ConditionExpression="attribute_not_exists(questions) OR questions < :limit",
-                ExpressionAttributeValues={":one": 1, ":limit": limit, ":expires": int(next_reset().timestamp())},
+                ExpressionAttributeValues={":one": 1, ":limit": limit, ":expires": int(day_end(day, zone).timestamp())},
                 ReturnValues="UPDATED_NEW",
             )["Attributes"]
         except ClientError as exc:
@@ -161,7 +179,7 @@ class Store:
             fresh = secrets.token_hex(32)
             try:
                 self.table.put_item(
-                    Item={**key, "salt": fresh, "expires_at": int(next_reset().timestamp())},
+                    Item={**key, "salt": fresh, "expires_at": int(day_end(day, LAST_ZONE).timestamp())},
                     ConditionExpression="attribute_not_exists(pk)")
             except ClientError as exc:
                 if not _condition_failed(exc):

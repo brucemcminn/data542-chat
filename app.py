@@ -25,6 +25,7 @@ import time
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import anthropic
 import anyio
@@ -38,7 +39,7 @@ from starlette.routing import Route
 import chat
 from config import Settings
 from data import DataServer, DataUnavailable
-from store import DailyLimit, Store, Turn, VisitorLimit, next_reset
+from store import DailyLimit, Store, Turn, VisitorLimit, next_reset, zone_for
 
 log = logging.getLogger("data542-chat")
 MAX_BODY = 8 * 1024
@@ -97,7 +98,7 @@ def visitor_ip(request: Request, settings: Settings) -> str:
     return request.client.host
 
 
-async def read_question(request: Request, settings: Settings) -> tuple[str, str | None]:
+async def read_question(request: Request, settings: Settings) -> tuple[str, str | None, ZoneInfo]:
     if request.headers.get("origin") not in settings.origins:
         raise TurnedAway(403, "wrong_site", "This chat only works on data542.com.")
     if request.headers.get("content-type", "").split(";")[0].strip().lower() != "application/json":
@@ -110,6 +111,7 @@ async def read_question(request: Request, settings: Settings) -> tuple[str, str 
     try:
         body = json.loads(raw)
         question, conversation = body["question"].strip(), body.get("conversation_id")
+        zone = zone_for(body.get("timezone"))
     except (ValueError, KeyError, TypeError, AttributeError):
         raise TurnedAway(400, "bad_request", "Send a question.") from None
     if not question:
@@ -118,7 +120,7 @@ async def read_question(request: Request, settings: Settings) -> tuple[str, str 
         raise TurnedAway(400, "question_too_long", f"Questions can be up to {settings.question_chars} characters.")
     if conversation is not None and not (isinstance(conversation, str) and CONVERSATION.fullmatch(conversation)):
         raise TurnedAway(400, "bad_request", "That conversation ID isn't valid.")
-    return question, conversation
+    return question, conversation, zone
 
 
 class Chat:
@@ -147,8 +149,8 @@ class Chat:
         try:
             if not self.settings.enabled:
                 raise TurnedAway(503, "off", "The chat is turned off right now.")
-            question, conversation = await read_question(request, self.settings)
-            turns, day, left = await self._admit(visitor_ip(request, self.settings), conversation)
+            question, conversation, zone = await read_question(request, self.settings)
+            turns, day, left = await self._admit(visitor_ip(request, self.settings), conversation, zone)
         except TurnedAway as exc:
             return JSONResponse(exc.body, status_code=exc.status)
         except Exception as exc:
@@ -157,9 +159,9 @@ class Chat:
             self._stream(question, conversation or secrets.token_hex(16), turns, day, left),
             media_type="application/x-ndjson", headers={"cache-control": "no-store"})
 
-    async def _admit(self, ip: str, conversation: str | None) -> tuple[list[Turn], str, int]:
+    async def _admit(self, ip: str, conversation: str | None, zone: ZoneInfo) -> tuple[list[Turn], str, int]:
         """Check every limit. The money is set aside last, so nothing after it can turn a question away."""
-        settings, resets = self.settings, next_reset().isoformat()
+        settings = self.settings
         turns: list[Turn] = []
         if conversation:
             turns = await asyncio.to_thread(self.store.load, conversation)
@@ -170,15 +172,15 @@ class Chat:
                                  f"A conversation can have {settings.conversation_questions} questions. "
                                  "Please start a new one.")
         try:
-            left = await asyncio.to_thread(self.store.count_question, ip)
+            left = await asyncio.to_thread(self.store.count_question, ip, zone)
             day = await asyncio.to_thread(self.store.reserve)
         except VisitorLimit:
             raise TurnedAway(429, "visitor_limit",
                              f"You've asked {settings.visitor_questions} questions today, which is the limit.",
-                             resets_at=resets) from None
+                             resets_at=next_reset(zone).isoformat()) from None
         except DailyLimit:
             raise TurnedAway(429, "daily_limit", "The chat has reached its spending limit for today.",
-                             resets_at=resets) from None
+                             resets_at=next_reset().isoformat()) from None
         return turns, day, left
 
     async def _stream(self, question: str, conversation: str, turns: list[Turn], day: str,

@@ -54,6 +54,48 @@ def test_limits_start_over_the_next_day(site, monkeypatch):
     s.ask()
 
 
+@pytest.mark.parametrize("zone, midnight", [
+    ("America/Los_Angeles", "2026-12-18T08:00Z"), ("America/New_York", "2026-12-18T05:00Z"),
+    ("Asia/Calcutta", "2026-12-18T18:30Z"), ("Pacific/Kiritimati", "2026-12-18T10:00Z"),
+    (None, "2026-12-18T08:00Z"), ("Not/AZone", "2026-12-18T08:00Z"), ("../../etc/passwd", "2026-12-18T08:00Z"),
+    ("America", "2026-12-18T08:00Z"), ("", "2026-12-18T08:00Z"), (7, "2026-12-18T08:00Z"),
+])
+def test_questions_start_over_at_the_visitors_midnight(site, monkeypatch, zone, midnight):
+    s = site(visitor_questions=1)
+    midnight = datetime.fromisoformat(midnight)
+    body = {"question": "Hi", "timezone": zone}
+
+    def at(when):
+        monkeypatch.setattr(store, "now", lambda: when)
+        return s.post(body)
+
+    assert at(datetime(2026, 12, 17, 20, tzinfo=timezone.utc)).status_code == 200  # noon Pacific
+    refused = at(midnight - timedelta(seconds=1))
+    assert refused.status_code == 429 and datetime.fromisoformat(refused.json()["resets_at"]) == midnight
+    assert at(midnight).status_code == 200
+
+
+def test_last_nights_questions_do_not_count_today(site, monkeypatch):
+    s = site(visitor_questions=1)
+    evening = datetime(2026, 12, 17, 5, tzinfo=timezone.utc)  # 9 PM Wednesday, Pacific
+    monkeypatch.setattr(store, "now", lambda: evening)
+    s.ask()
+    monkeypatch.setattr(store, "now", lambda: evening + timedelta(hours=15))  # noon Thursday
+    s.ask()
+
+
+def test_spending_starts_over_at_midnight_pacific(site, monkeypatch):
+    s = site(daily_micros=100_000)
+    midnight = datetime(2026, 7, 2, 7, tzinfo=timezone.utc)  # summer time
+    monkeypatch.setattr(store, "now", lambda: midnight - timedelta(seconds=1))
+    s.ask()
+    refused = s.post({"question": "Hi", "timezone": "Asia/Tokyo"})
+    assert refused.json()["code"] == "daily_limit"
+    assert datetime.fromisoformat(refused.json()["resets_at"]) == midnight
+    monkeypatch.setattr(store, "now", lambda: midnight)
+    s.ask()
+
+
 def test_money_is_set_aside_while_a_question_runs(site):
     s = site(daily_micros=250_000)
     s.store.reserve()
@@ -74,7 +116,7 @@ def test_conversation_limit(site):
     assert s.ask(conversation=conversation)[-1]["questions_left_here"] == 0
     refused = s.post({"question": "Third?", "conversation_id": conversation})
     assert refused.status_code == 409 and refused.json()["code"] == "conversation_full"
-    assert int(s.items("visitor#")[0]["questions"]) == 2  # a refused question isn't counted
+    assert int(s.items("visits#")[0]["questions"]) == 2  # a refused question isn't counted
 
 
 def test_expired_conversation(site, monkeypatch):
@@ -95,8 +137,8 @@ def test_what_is_stored_and_for_how_long(site):
     turn = s.items("conversation#")[0]
     assert turn["question"] == "How hot was it?" and turn["answer"] == "It was 90 F." and turn["sql"] == []
     assert abs(int(turn["expires_at"]) - time.time() - 30 * 86400) < 60
-    for prefix in ("visitor#", "salt#"):
-        assert int(s.items(prefix)[0]["expires_at"]) - time.time() <= 86400
+    assert int(s.items("visits#")[0]["expires_at"]) - time.time() <= 25 * 3600
+    assert int(s.items("salt#")[0]["expires_at"]) - time.time() <= 48 * 3600
 
 
 def test_ip_codes(site):

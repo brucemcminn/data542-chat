@@ -50,8 +50,8 @@ Chat page (data542.com)  ->  data542-chat Lambda  ->  Claude API
 | Limit | Starting value |
 | --- | --- |
 | Claude API spend | $15 a month, set on a Console workspace used only by the chat |
-| Daily spend | $1, tracked by the Lambda, which then stops taking questions until the next day |
-| Questions per visitor | 10 a day, by IP address |
+| Daily spend | $1, tracked by the Lambda, which then stops taking questions until midnight Pacific time |
+| Questions per visitor | 10 a day, by IP address, starting over at midnight in the visitor's time zone |
 | Question length | 500 characters |
 | Conversation length | 10 questions |
 | Data calls per question | 6, one at a time |

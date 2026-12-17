@@ -78,7 +78,7 @@ alarm data542-chat-errors "The data542-chat Lambda crashed or timed out." \
   --namespace AWS/Lambda --metric-name Errors --dimensions Name=FunctionName,Value="$NAME" --period 300 --threshold 0
 alarm data542-chat-failures "A chat question failed. The reason is in the log group /aws/lambda/$NAME." \
   --namespace "$NAME" --metric-name Failures --period 300 --threshold 0
-alarm data542-chat-daily-limit "The chat reached its daily spending limit and stopped until midnight UTC." \
+alarm data542-chat-daily-limit "The chat reached its daily spending limit and stopped until midnight Pacific time." \
   --namespace "$NAME" --metric-name DailyLimitReached --period 300 --threshold 0
 alarm data542-chat-high-usage "The data542-chat Lambda ran for more than 20 minutes in an hour. Someone may be flooding the public URL." \
   --namespace AWS/Lambda --metric-name Duration --dimensions Name=FunctionName,Value="$NAME" --period 3600 --threshold 1200000

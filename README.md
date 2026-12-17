@@ -18,8 +18,8 @@ Most are in `config.py`.
 
 | Limit | Value |
 | --- | --- |
-| Daily spend | $1, starting over at midnight UTC |
-| Questions per visitor | 10 a day |
+| Daily spend | $1, starting over at midnight Pacific time |
+| Questions per visitor | 10 a day, starting over at midnight in their time zone |
 | Question length | 500 characters |
 | Conversation length | 10 questions |
 | Data calls per question | 6, one at a time |
@@ -34,7 +34,7 @@ IP addresses are never stored. The table holds a scrambled code made with a rand
 
 ## The endpoint
 
-`POST /ask` with JSON: `question`, and `conversation_id` to continue a conversation. The reply is one JSON object per line:
+`POST /ask` with JSON: `question`, `timezone` (such as `America/Chicago`, or Pacific time if left out), and `conversation_id` to continue a conversation. The reply is one JSON object per line:
 
 | Type | Meaning |
 | --- | --- |
